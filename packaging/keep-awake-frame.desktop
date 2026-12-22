@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Keep Awake Frame
+Comment=AC-only keep-awake and HMD panel-off KDE tray applet for Valve Steam Frame
+Exec=keep-awake-frame
+Icon=keep-awake-frame
+Categories=Utility;System;
+Terminal=false
