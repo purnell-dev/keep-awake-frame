@@ -7,49 +7,64 @@ import (
 	"path/filepath"
 )
 
+// Modes
+const (
+	ModeAuto   = "auto"   // keep awake only while on AC power (UPower)
+	ModeAlways = "always" // keep awake regardless of power source
+	ModeOff    = "off"    // never inhibit sleep
+)
+
 type Config struct {
-	Enabled            bool `json:"enabled"`
-	IdleTimeoutMinutes int  `json:"idle_timeout_minutes"` // 0 means Never
-	StartOnLogin       bool `json:"start_on_login"`
+	Mode         string `json:"mode"`
+	StartOnLogin bool   `json:"start_on_login"`
+
+	// Legacy v1 field, migrated on load.
+	Enabled *bool `json:"enabled,omitempty"`
 }
 
 func Default() Config {
-	return Config{
-		Enabled:            true,
-		IdleTimeoutMinutes: 5,
-		StartOnLogin:       false,
+	return Config{Mode: ModeAuto}
+}
+
+func configDir() string {
+	dir, err := os.UserConfigDir()
+	if err != nil || dir == "" {
+		home, _ := os.UserHomeDir()
+		dir = filepath.Join(home, ".config")
 	}
+	return dir
 }
 
 func configPath() string {
-	dir, err := os.UserConfigDir()
-	if err != nil || dir == "" {
-		home, _ := os.UserHomeDir()
-		dir = filepath.Join(home, ".config")
-	}
-	return filepath.Join(dir, "keep-awake-frame", "config.json")
+	return filepath.Join(configDir(), "keep-awake-frame", "config.json")
 }
 
 func autostartPath() string {
-	dir, err := os.UserConfigDir()
-	if err != nil || dir == "" {
-		home, _ := os.UserHomeDir()
-		dir = filepath.Join(home, ".config")
-	}
-	return filepath.Join(dir, "autostart", "keep-awake-frame.desktop")
+	return filepath.Join(configDir(), "autostart", "keep-awake-frame.desktop")
+}
+
+func validMode(m string) bool {
+	return m == ModeAuto || m == ModeAlways || m == ModeOff
 }
 
 func Load() Config {
 	cfg := Default()
-	data, err := os.ReadFile(configPath())
-	if err == nil {
+	if data, err := os.ReadFile(configPath()); err == nil {
 		_ = json.Unmarshal(data, &cfg)
 	}
+	if !validMode(cfg.Mode) {
+		cfg.Mode = ModeAuto
+		if cfg.Enabled != nil && !*cfg.Enabled {
+			cfg.Mode = ModeOff
+		}
+	}
+	cfg.Enabled = nil
 	cfg.StartOnLogin = IsAutostartEnabled()
 	return cfg
 }
 
 func Save(cfg Config) error {
+	cfg.Enabled = nil
 	p := configPath()
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
@@ -75,14 +90,10 @@ func SetAutostart(enable bool) error {
 		}
 		return err
 	}
-
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
-
-	execCmd := resolveLauncherExec()
-	desktop := fmt.Sprintf("[Desktop Entry]\nType=Application\nName=Keep Awake Frame\nComment=Keep Steam Frame KDE desktop awake on AC power with HMD panels off\nExec=%s\nIcon=keep-awake-frame\nTerminal=false\nCategories=Utility;System;\nX-KDE-autostart-after=panel\n", execCmd)
-
+	desktop := fmt.Sprintf("[Desktop Entry]\nType=Application\nName=Keep Awake Frame\nComment=Keep the Steam Frame awake (suspend blocked via the Inhibit portal) while SteamVR handles panel standby\nExec=%s\nIcon=keep-awake-frame\nTerminal=false\nCategories=Utility;System;\nX-KDE-autostart-after=panel\n", resolveLauncherExec())
 	return os.WriteFile(p, []byte(desktop), 0o644)
 }
 

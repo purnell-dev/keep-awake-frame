@@ -3,26 +3,32 @@ package inhibit
 import (
 	"fmt"
 	"sync"
-	"syscall"
 
 	"github.com/godbus/dbus/v5"
 )
 
-// SleepLock holds a systemd-logind "sleep" block inhibitor FD.
-// Closing the FD (or process exit) automatically releases the lock.
+const (
+	portalName  = "org.freedesktop.portal.Desktop"
+	portalPath  = dbus.ObjectPath("/org/freedesktop/portal/desktop")
+	inhibitFlag = uint32(4) // Suspend only (8 = Idle is deliberately NOT requested)
+)
+
+// SleepLock holds a sandboxed org.freedesktop.portal.Inhibit request with the
+// Suspend flag (4) only. The portal ties the request to this D-Bus connection,
+// so closing the request (or process exit) releases it.
 type SleepLock struct {
-	mu   sync.Mutex
-	conn *dbus.Conn
-	fd   int
-	held bool
+	mu     sync.Mutex
+	conn   *dbus.Conn
+	handle dbus.ObjectPath
+	held   bool
 }
 
 func New() (*SleepLock, error) {
-	conn, err := dbus.ConnectSystemBus()
+	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
-		return nil, fmt.Errorf("connect system bus: %w", err)
+		return nil, fmt.Errorf("connect session bus: %w", err)
 	}
-	return &SleepLock{conn: conn, fd: -1}, nil
+	return &SleepLock{conn: conn}, nil
 }
 
 func (l *SleepLock) Acquire(reason string) error {
@@ -31,20 +37,25 @@ func (l *SleepLock) Acquire(reason string) error {
 	if l.held {
 		return nil
 	}
-	obj := l.conn.Object("org.freedesktop.login1", "/org/freedesktop/login1")
-	var ufd dbus.UnixFD
-	err := obj.Call(
-		"org.freedesktop.login1.Manager.Inhibit",
-		0,
-		"sleep",
-		"Keep Awake Frame",
-		reason,
-		"block",
-	).Store(&ufd)
-	if err != nil {
-		return fmt.Errorf("login1 Inhibit: %w", err)
+	if l.conn == nil || !l.conn.Connected() {
+		conn, err := dbus.ConnectSessionBus()
+		if err != nil {
+			return fmt.Errorf("reconnect session bus: %w", err)
+		}
+		l.conn = conn
 	}
-	l.fd = int(ufd)
+	var handle dbus.ObjectPath
+	err := l.conn.Object(portalName, portalPath).Call(
+		"org.freedesktop.portal.Inhibit.Inhibit",
+		0,
+		"",
+		inhibitFlag,
+		map[string]dbus.Variant{"reason": dbus.MakeVariant(reason)},
+	).Store(&handle)
+	if err != nil {
+		return fmt.Errorf("portal Inhibit: %w", err)
+	}
+	l.handle = handle
 	l.held = true
 	return nil
 }
@@ -55,10 +66,10 @@ func (l *SleepLock) Release() {
 	if !l.held {
 		return
 	}
-	if l.fd >= 0 {
-		_ = syscall.Close(l.fd)
-		l.fd = -1
+	if l.conn != nil && l.handle != "" {
+		_ = l.conn.Object(portalName, l.handle).Call("org.freedesktop.portal.Request.Close", 0).Err
 	}
+	l.handle = ""
 	l.held = false
 }
 
@@ -66,6 +77,13 @@ func (l *SleepLock) Held() bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.held
+}
+
+// Handle returns the portal request object path of the active inhibition.
+func (l *SleepLock) Handle() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return string(l.handle)
 }
 
 func (l *SleepLock) Close() {

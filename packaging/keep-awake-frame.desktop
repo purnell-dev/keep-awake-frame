@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Keep Awake Frame
-Comment=AC-only keep-awake and HMD panel-off KDE tray applet for Valve Steam Frame
+Comment=Keep the Steam Frame awake via the Inhibit portal (sleep only) while SteamVR handles panel standby
 Exec=keep-awake-frame
 Icon=keep-awake-frame
 Categories=Utility;System;

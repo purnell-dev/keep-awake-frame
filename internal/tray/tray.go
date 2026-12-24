@@ -20,21 +20,17 @@ const (
 )
 
 const (
-	menuRoot        int32 = 0
-	menuStatus      int32 = 1
-	menuSep1        int32 = 2
-	menuToggle      int32 = 3
-	menuBlankNow    int32 = 4
-	menuSep2        int32 = 5
-	menuTimeoutSub  int32 = 6
-	menuTimeout1    int32 = 11
-	menuTimeout5    int32 = 12
-	menuTimeout10   int32 = 13
-	menuTimeout15   int32 = 14
-	menuTimeout0    int32 = 15
-	menuAutostart   int32 = 7
-	menuSep3        int32 = 8
-	menuQuit        int32 = 9
+	menuRoot       int32 = 0
+	menuStatus     int32 = 1
+	menuSep1       int32 = 2
+	menuToggle     int32 = 3
+	menuModeAuto   int32 = 4
+	menuModeAlways int32 = 5
+	menuModeOff    int32 = 6
+	menuSep2       int32 = 10
+	menuAutostart  int32 = 7
+	menuSep3       int32 = 8
+	menuQuit       int32 = 9
 )
 
 type ToolTip struct {
@@ -45,23 +41,19 @@ type ToolTip struct {
 }
 
 type Snapshot struct {
-	State              icons.State
-	Enabled            bool
-	OnAC               bool
-	PanelsBlanked      bool
-	Inhibiting         bool
-	BatteryCapacity    int
-	BatteryStatus      string
-	CurrentBrightness  int
-	MaxBrightness      int
-	IdleTimeoutMinutes int
-	StartOnLogin       bool
+	State           icons.State
+	Mode            string // "auto", "always", "off"
+	OnAC            bool
+	PowerKnown      bool
+	Inhibiting      bool
+	BatteryCapacity int
+	BatteryStatus   string
+	StartOnLogin    bool
 }
 
 type Callbacks struct {
 	OnToggleEnabled func()
-	OnBlankOrWake   func()
-	OnSetTimeout    func(minutes int)
+	OnSetMode       func(mode string)
 	OnToggleAuto    func()
 	OnQuit          func()
 }
@@ -259,9 +251,6 @@ func (h *sniHandler) Activate(x, y int32) *dbus.Error {
 }
 
 func (h *sniHandler) SecondaryActivate(x, y int32) *dbus.Error {
-	if h.t.cb.OnBlankOrWake != nil {
-		go h.t.cb.OnBlankOrWake()
-	}
 	return nil
 }
 
@@ -295,9 +284,6 @@ func (m *menuHandler) GetLayout(parentID int32, recursionDepth int32, propertyNa
 	rev := m.t.menuRev
 	m.t.mu.Unlock()
 
-	if parentID == menuTimeoutSub {
-		return rev, buildTimeoutSubmenu(snap), nil
-	}
 	return rev, buildRootMenu(snap), nil
 }
 
@@ -340,29 +326,10 @@ func (m *menuHandler) Event(id int32, eventID string, data dbus.Variant, timesta
 		if cb.OnToggleEnabled != nil {
 			go cb.OnToggleEnabled()
 		}
-	case menuBlankNow:
-		if cb.OnBlankOrWake != nil {
-			go cb.OnBlankOrWake()
-		}
-	case menuTimeout1:
-		if cb.OnSetTimeout != nil {
-			go cb.OnSetTimeout(1)
-		}
-	case menuTimeout5:
-		if cb.OnSetTimeout != nil {
-			go cb.OnSetTimeout(5)
-		}
-	case menuTimeout10:
-		if cb.OnSetTimeout != nil {
-			go cb.OnSetTimeout(10)
-		}
-	case menuTimeout15:
-		if cb.OnSetTimeout != nil {
-			go cb.OnSetTimeout(15)
-		}
-	case menuTimeout0:
-		if cb.OnSetTimeout != nil {
-			go cb.OnSetTimeout(0)
+	case menuModeAuto, menuModeAlways, menuModeOff:
+		if cb.OnSetMode != nil {
+			mode := map[int32]string{menuModeAuto: "auto", menuModeAlways: "always", menuModeOff: "off"}[id]
+			go cb.OnSetMode(mode)
 		}
 	case menuAutostart:
 		if cb.OnToggleAuto != nil {
@@ -397,81 +364,65 @@ func (m *menuHandler) AboutToShowGroup(ids []int32) ([]int32, []int32, *dbus.Err
 }
 
 func buildToolTip(snap Snapshot) ToolTip {
-	title := "Keep Awake Frame"
-	var desc string
 	bat := ""
 	if snap.BatteryCapacity >= 0 {
 		bat = fmt.Sprintf(" • Battery %d%%", snap.BatteryCapacity)
 	}
-
-	switch snap.State {
-	case icons.StateActiveAC:
-		desc = fmt.Sprintf("Active on AC (sleep blocked)%s\nLeft-click to disable • Middle-click to blank panels", bat)
-	case icons.StatePanelsBlanked:
-		desc = fmt.Sprintf("Active on AC — HMD Panels Off%s\nPress any keyboard key or controller button to wake", bat)
-	case icons.StateOnBattery:
-		desc = fmt.Sprintf("On Battery (normal SteamOS sleep)%s\nPlug in USB-C power to keep desktop awake", bat)
-	case icons.StateDisabled:
-		desc = fmt.Sprintf("Disabled (normal SteamOS sleep)%s\nLeft-click to enable", bat)
-	}
-
+	desc := statusLabel(snap) + bat + "\nLeft-click to toggle • Right-click for options"
 	return ToolTip{
 		IconName:    "",
 		IconPixmap:  icons.ForState(snap.State),
-		Title:       title,
+		Title:       "Keep Awake Frame",
 		Description: desc,
 	}
 }
 
 func statusLabel(snap Snapshot) string {
-	var stateStr string
-	switch snap.State {
-	case icons.StateActiveAC:
-		stateStr = "Active on AC (Sleep Blocked)"
-	case icons.StatePanelsBlanked:
-		stateStr = "Panels Off • Awake on AC"
-	case icons.StateOnBattery:
-		stateStr = "On Battery (Normal Sleep)"
-	case icons.StateDisabled:
-		stateStr = "Disabled"
+	switch {
+	case snap.Mode == "off":
+		return "Off (normal SteamOS sleep)"
+	case snap.Inhibiting && snap.Mode == "always":
+		return "Always On (sleep blocked)"
+	case snap.Inhibiting:
+		return "Auto: on AC (sleep blocked)"
+	case !snap.PowerKnown:
+		return "Auto: power state unknown (not blocking)"
+	default:
+		return "Auto: on battery (normal SteamOS sleep)"
 	}
-	extra := ""
-	if snap.BatteryCapacity >= 0 {
-		extra += fmt.Sprintf(" • %d%%", snap.BatteryCapacity)
+}
+
+func radio(id int32, label string, selected bool) dbus.Variant {
+	st := int32(0)
+	if selected {
+		st = 1
 	}
-	if snap.CurrentBrightness >= 0 {
-		if snap.CurrentBrightness == 0 {
-			extra += " • Backlight Off"
-		} else {
-			extra += fmt.Sprintf(" • Backlight %d/%d", snap.CurrentBrightness, snap.MaxBrightness)
-		}
-	}
-	return stateStr + extra
+	return dbus.MakeVariant(menuItem{
+		ID: id,
+		Props: map[string]dbus.Variant{
+			"label":        dbus.MakeVariant(label),
+			"toggle-type":  dbus.MakeVariant("radio"),
+			"toggle-state": dbus.MakeVariant(st),
+		},
+		Children: []dbus.Variant{},
+	})
+}
+
+func separator(id int32) dbus.Variant {
+	return dbus.MakeVariant(menuItem{
+		ID: id,
+		Props: map[string]dbus.Variant{
+			"type": dbus.MakeVariant("separator"),
+		},
+		Children: []dbus.Variant{},
+	})
 }
 
 func buildRootMenu(snap Snapshot) menuItem {
-	blankLabel := "Blank Panels Now"
-	if snap.PanelsBlanked {
-		blankLabel = "Wake Panels Now"
-	}
-
-	timeoutLabel := "Panel Idle Timeout (Never)"
-	if snap.IdleTimeoutMinutes > 0 {
-		timeoutLabel = fmt.Sprintf("Panel Idle Timeout (%d min)", snap.IdleTimeoutMinutes)
-	}
-
-	toggleState := int32(0)
-	if snap.Enabled {
-		toggleState = 1
-	}
 	autoState := int32(0)
 	if snap.StartOnLogin {
 		autoState = 1
 	}
-
-	timeoutSub := buildTimeoutSubmenu(snap)
-	timeoutSub.Props["label"] = dbus.MakeVariant(timeoutLabel)
-
 	children := []dbus.Variant{
 		dbus.MakeVariant(menuItem{
 			ID: menuStatus,
@@ -481,38 +432,11 @@ func buildRootMenu(snap Snapshot) menuItem {
 			},
 			Children: []dbus.Variant{},
 		}),
-		dbus.MakeVariant(menuItem{
-			ID: menuSep1,
-			Props: map[string]dbus.Variant{
-				"type": dbus.MakeVariant("separator"),
-			},
-			Children: []dbus.Variant{},
-		}),
-		dbus.MakeVariant(menuItem{
-			ID: menuToggle,
-			Props: map[string]dbus.Variant{
-				"label":        dbus.MakeVariant("Keep Awake on AC"),
-				"toggle-type":  dbus.MakeVariant("checkmark"),
-				"toggle-state": dbus.MakeVariant(toggleState),
-			},
-			Children: []dbus.Variant{},
-		}),
-		dbus.MakeVariant(menuItem{
-			ID: menuBlankNow,
-			Props: map[string]dbus.Variant{
-				"label":   dbus.MakeVariant(blankLabel),
-				"enabled": dbus.MakeVariant(snap.CurrentBrightness >= 0),
-			},
-			Children: []dbus.Variant{},
-		}),
-		dbus.MakeVariant(menuItem{
-			ID: menuSep2,
-			Props: map[string]dbus.Variant{
-				"type": dbus.MakeVariant("separator"),
-			},
-			Children: []dbus.Variant{},
-		}),
-		dbus.MakeVariant(timeoutSub),
+		separator(menuSep1),
+		radio(menuModeAuto, "Auto (keep awake only on AC)", snap.Mode == "auto"),
+		radio(menuModeAlways, "Always On", snap.Mode == "always"),
+		radio(menuModeOff, "Off", snap.Mode == "off"),
+		separator(menuSep2),
 		dbus.MakeVariant(menuItem{
 			ID: menuAutostart,
 			Props: map[string]dbus.Variant{
@@ -522,13 +446,7 @@ func buildRootMenu(snap Snapshot) menuItem {
 			},
 			Children: []dbus.Variant{},
 		}),
-		dbus.MakeVariant(menuItem{
-			ID: menuSep3,
-			Props: map[string]dbus.Variant{
-				"type": dbus.MakeVariant("separator"),
-			},
-			Children: []dbus.Variant{},
-		}),
+		separator(menuSep3),
 		dbus.MakeVariant(menuItem{
 			ID: menuQuit,
 			Props: map[string]dbus.Variant{
@@ -537,46 +455,12 @@ func buildRootMenu(snap Snapshot) menuItem {
 			Children: []dbus.Variant{},
 		}),
 	}
-
 	return menuItem{
 		ID: menuRoot,
 		Props: map[string]dbus.Variant{
 			"children-display": dbus.MakeVariant("submenu"),
 		},
 		Children: children,
-	}
-}
-
-func buildTimeoutSubmenu(snap Snapshot) menuItem {
-	opt := func(id int32, label string, mins int) dbus.Variant {
-		st := int32(0)
-		if snap.IdleTimeoutMinutes == mins {
-			st = 1
-		}
-		return dbus.MakeVariant(menuItem{
-			ID: id,
-			Props: map[string]dbus.Variant{
-				"label":        dbus.MakeVariant(label),
-				"toggle-type":  dbus.MakeVariant("radio"),
-				"toggle-state": dbus.MakeVariant(st),
-			},
-			Children: []dbus.Variant{},
-		})
-	}
-
-	return menuItem{
-		ID: menuTimeoutSub,
-		Props: map[string]dbus.Variant{
-			"label":            dbus.MakeVariant("Panel Idle Timeout"),
-			"children-display": dbus.MakeVariant("submenu"),
-		},
-		Children: []dbus.Variant{
-			opt(menuTimeout1, "1 minute", 1),
-			opt(menuTimeout5, "5 minutes", 5),
-			opt(menuTimeout10, "10 minutes", 10),
-			opt(menuTimeout15, "15 minutes", 15),
-			opt(menuTimeout0, "Never (manual only)", 0),
-		},
 	}
 }
 

@@ -11,24 +11,20 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/branpurn/keep-awake-frame/internal/backlight"
 	"github.com/branpurn/keep-awake-frame/internal/config"
 	"github.com/branpurn/keep-awake-frame/internal/icons"
 	"github.com/branpurn/keep-awake-frame/internal/inhibit"
-	"github.com/branpurn/keep-awake-frame/internal/input"
 	"github.com/branpurn/keep-awake-frame/internal/power"
 	"github.com/branpurn/keep-awake-frame/internal/tray"
 )
 
 type App struct {
-	mu           sync.Mutex
-	cfg          config.Config
-	pwr          power.Status
-	bl           *backlight.Controller
-	lock         *inhibit.SleepLock
-	trayIcon     *tray.Tray
-	lastActivity time.Time
-	cancel       context.CancelFunc
+	mu       sync.Mutex
+	cfg      config.Config
+	pwr      power.Status
+	pwrRead  *power.Reader
+	lock     *inhibit.SleepLock
+	trayIcon *tray.Tray
 }
 
 func acquireSingleInstanceLock() (*os.File, error) {
@@ -64,35 +60,33 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	cfg := config.Load()
-	bl := backlight.New()
-	if bl.Available() {
-		log.Printf("backlight ready: %s (current=%d, max=%d)", bl.DeviceName(), bl.CurrentBrightness(), bl.MaxBrightness())
-	} else {
-		log.Printf("warning: no writable /sys/class/backlight device found")
-	}
-
 	sleepLock, err := inhibit.New()
 	if err != nil {
 		log.Fatalf("inhibit init failed: %v", err)
 	}
 	defer sleepLock.Close()
 
+	pwrRead := power.NewReader()
+	defer pwrRead.Close()
+
 	app := &App{
-		cfg:          cfg,
-		pwr:          power.Read(),
-		bl:           bl,
-		lock:         sleepLock,
-		lastActivity: time.Now(),
-		cancel:       cancel,
+		cfg:     config.Load(),
+		pwrRead: pwrRead,
+		pwr:     pwrRead.Read(),
+		lock:    sleepLock,
 	}
+	if !app.pwr.Known {
+		log.Printf("warning: UPower unavailable; Auto mode will not inhibit until power state is known")
+	}
+	_ = config.Save(app.cfg) // persist migrated config
 
+	app.mu.Lock()
 	app.reconcileLocked()
+	app.mu.Unlock()
 
-	t, err := tray.Start(app.snapshotLocked(), tray.Callbacks{
+	t, err := tray.Start(app.snapshot(), tray.Callbacks{
 		OnToggleEnabled: app.toggleEnabled,
-		OnBlankOrWake:   app.toggleBlank,
-		OnSetTimeout:    app.setTimeout,
+		OnSetMode:       app.setMode,
 		OnToggleAuto:    app.toggleAutostart,
 		OnQuit:          cancel,
 	})
@@ -104,20 +98,13 @@ func main() {
 	app.mu.Unlock()
 	defer t.Close()
 
-	log.Printf("started: enabled=%v onAC=%v inhibiting=%v idleTimeout=%dm",
-		app.cfg.Enabled, app.pwr.OnAC, app.lock.Held(), app.cfg.IdleTimeoutMinutes)
-
-	inp := input.NewMonitor()
-	inp.Start(ctx)
+	log.Printf("started (portal-only v2): mode=%s onAC=%v powerKnown=%v inhibiting=%v", app.cfg.Mode, app.pwr.OnAC, app.pwr.Known, app.lock.Held())
 
 	sigCh := make(chan os.Signal, 2)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 
-	powerTicker := time.NewTicker(2 * time.Second)
-	defer powerTicker.Stop()
-
-	guardTicker := time.NewTicker(200 * time.Millisecond)
-	defer guardTicker.Stop()
+	ticker := time.NewTicker(3 * time.Second)
+	defer ticker.Stop()
 
 	for {
 		select {
@@ -128,11 +115,7 @@ func main() {
 			log.Printf("received signal %v, shutting down cleanly", sig)
 			app.shutdown()
 			return
-		case ev := <-inp.Events():
-			app.handleInput(ev)
-		case <-guardTicker.C:
-			app.bl.EnforceBlank()
-		case <-powerTicker.C:
+		case <-ticker.C:
 			app.tick()
 		}
 	}
@@ -141,132 +124,81 @@ func main() {
 func (a *App) shutdown() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.bl.IsBlanked() {
-		log.Printf("restoring panels on shutdown")
-		_ = a.bl.Wake()
-	}
 	if a.lock.Held() {
-		log.Printf("releasing sleep inhibitor on shutdown")
+		log.Printf("releasing portal sleep inhibitor on shutdown")
 		a.lock.Release()
 	}
-}
-
-func (a *App) handleInput(ev input.EventKind) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-
-	if a.bl.IsBlanked() {
-		// ONLY intentional keyboard key or controller button wakes blanked panels.
-		// Pointer movement, scroll, and mouse clicks are ignored while blanked.
-		if ev == input.EventWakeKey {
-			log.Printf("intentional key/controller press detected: waking HMD panels")
-			_ = a.bl.Wake()
-			a.lastActivity = time.Now()
-			a.pushTrayLocked()
-		}
-		return
-	}
-
-	// While unblanked (active use), any input resets the idle timer so panels never blank mid-use.
-	a.lastActivity = time.Now()
 }
 
 func (a *App) tick() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-
 	prevPwr := a.pwr
-	prevBlank := a.bl.IsBlanked()
 	prevHeld := a.lock.Held()
-	prevCurB := a.bl.CurrentBrightness()
-
-	a.pwr = power.Read()
-	a.bl.ObserveUnblanked()
-
-	// Check AC transitions and sleep lock
+	a.pwr = a.pwrRead.Read()
 	a.reconcileLocked()
-
-	// Check idle panel blanking (only while enabled & on AC & unblanked & timeout > 0)
-	if a.cfg.Enabled && a.pwr.OnAC && !a.bl.IsBlanked() && a.cfg.IdleTimeoutMinutes > 0 {
-		idleFor := time.Since(a.lastActivity)
-		if idleFor >= time.Duration(a.cfg.IdleTimeoutMinutes)*time.Minute {
-			log.Printf("idle for %v on AC: blanking HMD panels", idleFor.Round(time.Second))
-			if err := a.bl.Blank(); err != nil {
-				log.Printf("blank failed: %v", err)
-			}
-		}
-	}
-
-	if a.pwr != prevPwr || a.bl.IsBlanked() != prevBlank || a.lock.Held() != prevHeld || a.bl.CurrentBrightness() != prevCurB {
+	if a.pwr != prevPwr || a.lock.Held() != prevHeld {
 		a.pushTrayLocked()
 	}
 }
 
+func (a *App) wantLockLocked() bool {
+	switch a.cfg.Mode {
+	case config.ModeAlways:
+		return true
+	case config.ModeAuto:
+		return a.pwr.Known && a.pwr.OnAC
+	}
+	return false
+}
+
 func (a *App) reconcileLocked() {
-	wantLock := a.cfg.Enabled && a.pwr.OnAC
-	if wantLock && !a.lock.Held() {
-		if err := a.lock.Acquire("AC keep-awake active"); err != nil {
-			log.Printf("failed to acquire sleep lock: %v", err)
+	want := a.wantLockLocked()
+	if want && !a.lock.Held() {
+		if err := a.lock.Acquire("Keep Awake Frame"); err != nil {
+			log.Printf("failed to acquire portal sleep inhibitor: %v", err)
 		} else {
-			log.Printf("AC connected: sleep inhibitor acquired")
+			log.Printf("portal sleep inhibitor acquired (suspend only) mode=%s onAC=%v handle=%s", a.cfg.Mode, a.pwr.OnAC, a.lock.Handle())
 		}
-	} else if !wantLock && a.lock.Held() {
+	} else if !want && a.lock.Held() {
 		a.lock.Release()
-		log.Printf("sleep inhibitor released (enabled=%v onAC=%v)", a.cfg.Enabled, a.pwr.OnAC)
-		// If unplugged while blanked, stop enforcing blank so SteamOS can sleep cleanly
-		if !a.pwr.OnAC && a.bl.IsBlanked() {
-			a.bl.ReleaseBlankWithoutRestore()
-		}
+		log.Printf("portal sleep inhibitor released (mode=%s onAC=%v known=%v)", a.cfg.Mode, a.pwr.OnAC, a.pwr.Known)
 	}
 }
 
+// toggleEnabled flips between Off and Auto (left-click).
 func (a *App) toggleEnabled() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-
-	a.cfg.Enabled = !a.cfg.Enabled
-	_ = config.Save(a.cfg)
-	if !a.cfg.Enabled && a.bl.IsBlanked() {
-		_ = a.bl.Wake()
-	}
-	a.lastActivity = time.Now()
-	a.reconcileLocked()
-	log.Printf("toggled enabled=%v", a.cfg.Enabled)
-	a.pushTrayLocked()
-}
-
-func (a *App) toggleBlank() {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-
-	if a.bl.IsBlanked() {
-		log.Printf("manual wake requested from tray")
-		_ = a.bl.Wake()
-		a.lastActivity = time.Now()
+	if a.cfg.Mode == config.ModeOff {
+		a.cfg.Mode = config.ModeAuto
 	} else {
-		log.Printf("manual panel blank requested from tray")
-		if err := a.bl.Blank(); err != nil {
-			log.Printf("blank failed: %v", err)
-		}
+		a.cfg.Mode = config.ModeOff
 	}
-	a.pushTrayLocked()
+	a.applyModeLocked()
 }
 
-func (a *App) setTimeout(minutes int) {
+func (a *App) setMode(mode string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if mode != config.ModeAuto && mode != config.ModeAlways && mode != config.ModeOff {
+		return
+	}
+	a.cfg.Mode = mode
+	a.applyModeLocked()
+}
 
-	a.cfg.IdleTimeoutMinutes = minutes
-	a.lastActivity = time.Now()
+func (a *App) applyModeLocked() {
 	_ = config.Save(a.cfg)
-	log.Printf("idle timeout set to %d min", minutes)
+	a.pwr = a.pwrRead.Read()
+	a.reconcileLocked()
+	log.Printf("mode set to %s", a.cfg.Mode)
 	a.pushTrayLocked()
 }
 
 func (a *App) toggleAutostart() {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-
 	want := !a.cfg.StartOnLogin
 	if err := config.SetAutostart(want); err != nil {
 		log.Printf("autostart update failed: %v", err)
@@ -278,30 +210,30 @@ func (a *App) toggleAutostart() {
 	a.pushTrayLocked()
 }
 
+func (a *App) snapshot() tray.Snapshot {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.snapshotLocked()
+}
+
 func (a *App) snapshotLocked() tray.Snapshot {
 	st := icons.StateDisabled
-	if a.cfg.Enabled {
-		if !a.pwr.OnAC {
-			st = icons.StateOnBattery
-		} else if a.bl.IsBlanked() {
-			st = icons.StatePanelsBlanked
-		} else {
+	if a.cfg.Mode != config.ModeOff {
+		if a.lock.Held() {
 			st = icons.StateActiveAC
+		} else {
+			st = icons.StateOnBattery
 		}
 	}
-
 	return tray.Snapshot{
-		State:              st,
-		Enabled:            a.cfg.Enabled,
-		OnAC:               a.pwr.OnAC,
-		PanelsBlanked:      a.bl.IsBlanked(),
-		Inhibiting:         a.lock.Held(),
-		BatteryCapacity:    a.pwr.BatteryCapacity,
-		BatteryStatus:      a.pwr.BatteryStatus,
-		CurrentBrightness:  a.bl.CurrentBrightness(),
-		MaxBrightness:      a.bl.MaxBrightness(),
-		IdleTimeoutMinutes: a.cfg.IdleTimeoutMinutes,
-		StartOnLogin:       a.cfg.StartOnLogin,
+		State:           st,
+		Mode:            a.cfg.Mode,
+		OnAC:            a.pwr.OnAC,
+		PowerKnown:      a.pwr.Known,
+		Inhibiting:      a.lock.Held(),
+		BatteryCapacity: a.pwr.BatteryCapacity,
+		BatteryStatus:   a.pwr.BatteryStatus,
+		StartOnLogin:    a.cfg.StartOnLogin,
 	}
 }
 
