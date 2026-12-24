@@ -1,6 +1,6 @@
 # Keep Awake Frame
 
-A Caffeine / Keep Awake-style utility for the **Valve Steam Frame** (SteamOS ARM64 / `aarch64`) with a small standalone main window plus a KDE system tray icon.
+**Keep Awake Frame — for Linux-based HMDs.** A Caffeine / Keep Awake-style utility for Linux-based headsets, first built and tested on the **Valve Steam Frame** (SteamOS ARM64 / `aarch64`), with a small standalone main window plus a KDE system tray icon.
 
 **v3 — main window + tray, still no `org.freedesktop.login1`.**
 
@@ -29,7 +29,7 @@ A Caffeine / Keep Awake-style utility for the **Valve Steam Frame** (SteamOS ARM
 
 ## Sleep-inhibit methods (`--inhibit`, or `KEEP_AWAKE_INHIBIT`)
 
-All methods below are usable from a Flatpak without a Flathub linter exception. None of them is proven yet to stop the Steam Frame's own suspend; that needs a live test on the Frame.
+All methods below are usable from a Flatpak without a Flathub linter exception. See *Live results on the Steam Frame* below for what each one actually reached on the device.
 
 | Name | Mechanism | Flatpak permission |
 |---|---|---|
@@ -44,6 +44,22 @@ All methods below are usable from a Flatpak without a Flathub linter exception. 
 Combine with commas, e.g. `--inhibit portal,screensaver`. `--session-bus ADDRESS` sends the inhibit calls to another session bus (for example the outer Steam session bus at `unix:path=/run/user/1000/bus`), which is useful for testing but not something a Flatpak can rely on.
 
 `org.freedesktop.login1` is intentionally not implemented.
+
+## Live results on the Steam Frame (2026-12-24)
+
+The nested KDE desktop has its own session bus (`/tmp/dbus-…`); the outer Steam session bus is `/run/user/1000/bus`.
+
+| Method (from the nested desktop) | Result |
+|---|---|
+| `portal` (flags=4) | Held. Shows up in PowerDevil's inhibition list (`('', 'Keep Awake Frame')`). No logind sleep block. |
+| `portal-both` (flags=12) | Held. PowerDevil also reports a screen/idle inhibition. No logind sleep block. |
+| `pm-inhibit` | Held. Shows up in PowerDevil (`('Keep Awake Frame', 'Keep Awake Frame')`). No logind sleep block. |
+| `screensaver` | **Fails**: nothing owns `org.freedesktop.ScreenSaver` on the nested desktop bus. |
+| `screensaver` with `--session-bus unix:path=/run/user/1000/bus` | Held by the Steam client, which owns `org.freedesktop.ScreenSaver` on the outer bus. Not visible to nested PowerDevil or logind. Diagnostic only; a Flatpak cannot pick another bus. |
+
+None of these creates a `systemd-inhibit` sleep block. PowerDevil applies new inhibitions about 5 seconds after they are requested.
+
+The Wayland window needs the vendored, patched `go-wayland` in `third_party/go-wayland`: upstream writes the padded length into Wayland string fields, and KWin rejects `wl_registry.bind` for `wl_shm` and `zxdg_decoration_manager_v1` because of it.
 
 ## Modes
 

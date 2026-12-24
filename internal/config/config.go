@@ -100,7 +100,7 @@ func SetAutostartHidden(enable bool, hidden bool) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
-	desktop := fmt.Sprintf("[Desktop Entry]\nType=Application\nName=Keep Awake Frame\nComment=Keep the Steam Frame awake (suspend blocked via the Inhibit portal) while SteamVR handles panel standby\nExec=%s%s\nIcon=keep-awake-frame\nTerminal=false\nCategories=Utility;System;\nX-KDE-autostart-after=panel\n", resolveLauncherExec(), minimizedArg(hidden))
+	desktop := fmt.Sprintf("[Desktop Entry]\nType=Application\nName=Keep Awake Frame\nComment=Keep Linux-based HMDs such as the Steam Frame awake while the headset panels are blanked\nGenericName=Keep-awake utility for Linux-based HMDs\nExec=%s%s\nIcon=keep-awake-frame\nTerminal=false\nCategories=Utility;System;\nX-KDE-autostart-after=panel\n", resolveLauncherExec(), minimizedArg(hidden))
 	return os.WriteFile(p, []byte(desktop), 0o644)
 }
 

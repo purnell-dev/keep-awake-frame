@@ -11,3 +11,5 @@ require (
 )
 
 require golang.org/x/text v0.45.0 // indirect
+
+replace github.com/rajveermalviya/go-wayland/wayland => ./third_party/go-wayland

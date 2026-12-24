@@ -123,7 +123,7 @@ func main() {
 	flag.Parse()
 
 	if *showVersion {
-		fmt.Println("Keep Awake Frame", version)
+		fmt.Println("Keep Awake Frame (for Linux-based HMDs)", version)
 		return
 	}
 
@@ -440,9 +440,9 @@ func (a *App) windowModelLocked() window.Model {
 	case a.cfg.Mode == config.ModeOff:
 		m.Headline, m.Detail, m.Tone = "Off", "SteamOS sleeps normally.", window.ToneOff
 	case held && a.cfg.Mode == config.ModeAlways:
-		m.Headline, m.Detail, m.Tone = "Keeping the Frame awake", "Always on: sleep is blocked on AC and battery.", window.ToneActive
+		m.Headline, m.Detail, m.Tone = "Keeping the headset awake", "Always on: sleep is blocked on AC and battery.", window.ToneActive
 	case held:
-		m.Headline, m.Detail, m.Tone = "Keeping the Frame awake", "Auto: on AC power, sleep is blocked.", window.ToneActive
+		m.Headline, m.Detail, m.Tone = "Keeping the headset awake", "Auto: on AC power, sleep is blocked.", window.ToneActive
 	case !a.pwr.Known:
 		m.Headline, m.Detail, m.Tone = "Not blocking sleep", "Auto: power state unknown, so sleep is not blocked.", window.TonePaused
 	case a.cfg.Mode == config.ModeAuto && !a.pwr.OnAC:

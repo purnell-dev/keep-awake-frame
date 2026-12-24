@@ -1,7 +1,8 @@
 [Desktop Entry]
 Type=Application
 Name=Keep Awake Frame
-Comment=Keep the Steam Frame awake via the Inhibit portal (sleep only) while SteamVR handles panel standby
+GenericName=Keep-awake utility for Linux-based HMDs
+Comment=Keep Linux-based HMDs such as the Steam Frame awake while the headset panels are blanked
 Exec=keep-awake-frame
 Icon=keep-awake-frame
 Categories=Utility;System;

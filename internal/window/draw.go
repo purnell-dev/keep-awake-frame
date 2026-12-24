@@ -23,7 +23,7 @@ const (
 
 // Model is everything the window shows.
 type Model struct {
-	Headline     string // big status line, e.g. "Keeping the Frame awake"
+	Headline     string // big status line, e.g. "Keeping the headset awake"
 	Detail       string // explanation under the headline
 	Tone         Tone   // colour of the status dot
 	Power        string // e.g. "AC power, battery 98% (Charging)"
@@ -269,8 +269,9 @@ func (r *renderer) Render(m Model, hover Action) *image.RGBA {
 	circle(img, 36, 40, 9, color.RGBA{0x29, 0x1f, 0x0d, 0xff})
 	circle(img, 32, 40, 2.2, colAmber)
 	circle(img, 40, 40, 2.2, colAmber)
-	drawText(img, r.face(true, 20), 60, 47, "Keep Awake Frame", colText)
-	fillRect(img, rect{20, 70, Width - 40, 1}, colDivider)
+	drawText(img, r.face(true, 20), 60, 44, "Keep Awake Frame", colText)
+	drawText(img, r.face(false, 12), 60, 63, "for Linux-based HMDs", colMuted)
+	fillRect(img, rect{20, 76, Width - 40, 1}, colDivider)
 
 	// Status card.
 	roundedRect(img, rect{20, 86, Width - 40, 86}, 8, colCard)

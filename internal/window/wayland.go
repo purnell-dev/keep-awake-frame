@@ -277,7 +277,7 @@ func (b *wlBackend) mapWindow() error {
 		b.w.mu.Unlock()
 		b.unmapWindow()
 	})
-	_ = tl.SetTitle("Keep Awake Frame")
+	_ = tl.SetTitle("Keep Awake Frame — for Linux-based HMDs")
 	_ = tl.SetAppId("keep-awake-frame")
 	_ = tl.SetMinSize(Width, Height)
 	_ = tl.SetMaxSize(Width, Height)
