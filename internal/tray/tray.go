@@ -31,6 +31,8 @@ const (
 	menuAutostart  int32 = 7
 	menuSep3       int32 = 8
 	menuQuit       int32 = 9
+	menuShowWindow int32 = 11
+	menuStartHid   int32 = 12
 )
 
 type ToolTip struct {
@@ -49,6 +51,8 @@ type Snapshot struct {
 	BatteryCapacity int
 	BatteryStatus   string
 	StartOnLogin    bool
+	StartHidden     bool
+	WindowVisible   bool
 }
 
 type Callbacks struct {
@@ -56,6 +60,8 @@ type Callbacks struct {
 	OnSetMode       func(mode string)
 	OnToggleAuto    func()
 	OnQuit          func()
+	OnToggleWindow  func() // left-click on the tray icon
+	OnToggleHidden  func() // "Start hidden in tray" checkmark
 }
 
 type Tray struct {
@@ -243,8 +249,11 @@ type sniHandler struct {
 	t *Tray
 }
 
+// Activate is left-click: it shows or hides the main window.
 func (h *sniHandler) Activate(x, y int32) *dbus.Error {
-	if h.t.cb.OnToggleEnabled != nil {
+	if h.t.cb.OnToggleWindow != nil {
+		go h.t.cb.OnToggleWindow()
+	} else if h.t.cb.OnToggleEnabled != nil {
 		go h.t.cb.OnToggleEnabled()
 	}
 	return nil
@@ -339,6 +348,14 @@ func (m *menuHandler) Event(id int32, eventID string, data dbus.Variant, timesta
 		if cb.OnQuit != nil {
 			go cb.OnQuit()
 		}
+	case menuShowWindow:
+		if cb.OnToggleWindow != nil {
+			go cb.OnToggleWindow()
+		}
+	case menuStartHid:
+		if cb.OnToggleHidden != nil {
+			go cb.OnToggleHidden()
+		}
 	}
 	return nil
 }
@@ -368,7 +385,7 @@ func buildToolTip(snap Snapshot) ToolTip {
 	if snap.BatteryCapacity >= 0 {
 		bat = fmt.Sprintf(" • Battery %d%%", snap.BatteryCapacity)
 	}
-	desc := statusLabel(snap) + bat + "\nLeft-click to toggle • Right-click for options"
+	desc := statusLabel(snap) + bat + "\nLeft-click to show/hide the window • Right-click for options"
 	return ToolTip{
 		IconName:    "",
 		IconPixmap:  icons.ForState(snap.State),
@@ -423,7 +440,22 @@ func buildRootMenu(snap Snapshot) menuItem {
 	if snap.StartOnLogin {
 		autoState = 1
 	}
+	hiddenState := int32(0)
+	if snap.StartHidden {
+		hiddenState = 1
+	}
+	showLabel := "Show Window"
+	if snap.WindowVisible {
+		showLabel = "Hide Window"
+	}
 	children := []dbus.Variant{
+		dbus.MakeVariant(menuItem{
+			ID: menuShowWindow,
+			Props: map[string]dbus.Variant{
+				"label": dbus.MakeVariant(showLabel),
+			},
+			Children: []dbus.Variant{},
+		}),
 		dbus.MakeVariant(menuItem{
 			ID: menuStatus,
 			Props: map[string]dbus.Variant{
@@ -443,6 +475,15 @@ func buildRootMenu(snap Snapshot) menuItem {
 				"label":        dbus.MakeVariant("Start on Login"),
 				"toggle-type":  dbus.MakeVariant("checkmark"),
 				"toggle-state": dbus.MakeVariant(autoState),
+			},
+			Children: []dbus.Variant{},
+		}),
+		dbus.MakeVariant(menuItem{
+			ID: menuStartHid,
+			Props: map[string]dbus.Variant{
+				"label":        dbus.MakeVariant("Start Hidden in Tray"),
+				"toggle-type":  dbus.MakeVariant("checkmark"),
+				"toggle-state": dbus.MakeVariant(hiddenState),
 			},
 			Children: []dbus.Variant{},
 		}),

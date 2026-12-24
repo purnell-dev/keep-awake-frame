@@ -17,13 +17,16 @@ const (
 type Config struct {
 	Mode         string `json:"mode"`
 	StartOnLogin bool   `json:"start_on_login"`
+	// StartHidden makes the login autostart entry launch with --minimized
+	// (tray only). Interactive launches from the app menu always open the window.
+	StartHidden bool `json:"start_hidden"`
 
 	// Legacy v1 field, migrated on load.
 	Enabled *bool `json:"enabled,omitempty"`
 }
 
 func Default() Config {
-	return Config{Mode: ModeAuto}
+	return Config{Mode: ModeAuto, StartHidden: true}
 }
 
 func configDir() string {
@@ -81,7 +84,11 @@ func IsAutostartEnabled() bool {
 	return err == nil
 }
 
-func SetAutostart(enable bool) error {
+func SetAutostart(enable bool) error { return SetAutostartHidden(enable, false) }
+
+// SetAutostartHidden writes or removes the login autostart entry. When hidden is
+// true the entry passes --minimized so login starts in the tray only.
+func SetAutostartHidden(enable bool, hidden bool) error {
 	p := autostartPath()
 	if !enable {
 		err := os.Remove(p)
@@ -93,7 +100,7 @@ func SetAutostart(enable bool) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
-	desktop := fmt.Sprintf("[Desktop Entry]\nType=Application\nName=Keep Awake Frame\nComment=Keep the Steam Frame awake (suspend blocked via the Inhibit portal) while SteamVR handles panel standby\nExec=%s\nIcon=keep-awake-frame\nTerminal=false\nCategories=Utility;System;\nX-KDE-autostart-after=panel\n", resolveLauncherExec())
+	desktop := fmt.Sprintf("[Desktop Entry]\nType=Application\nName=Keep Awake Frame\nComment=Keep the Steam Frame awake (suspend blocked via the Inhibit portal) while SteamVR handles panel standby\nExec=%s%s\nIcon=keep-awake-frame\nTerminal=false\nCategories=Utility;System;\nX-KDE-autostart-after=panel\n", resolveLauncherExec(), minimizedArg(hidden))
 	return os.WriteFile(p, []byte(desktop), 0o644)
 }
 
@@ -110,4 +117,11 @@ func resolveLauncherExec() string {
 		return exe
 	}
 	return launcher
+}
+
+func minimizedArg(hidden bool) string {
+	if hidden {
+		return " --minimized"
+	}
+	return ""
 }
