@@ -124,6 +124,7 @@ func (b *wlBackend) loop() {
 			case <-b.quit:
 			default:
 				logWindow("wayland connection lost: %v", err)
+				b.w.markLost()
 			}
 			break
 		}

@@ -24,6 +24,7 @@ type Window struct {
 	model   Model
 	visible bool
 	closed  bool
+	lost    bool // display server connection ended on its own
 }
 
 type command struct {
@@ -159,6 +160,25 @@ func (w *Window) IdleInhibitHeld() bool {
 		return false
 	}
 	return w.impl.idleHeld()
+}
+
+// markLost records that the display server connection ended unexpectedly.
+func (w *Window) markLost() {
+	w.mu.Lock()
+	w.lost = true
+	w.mu.Unlock()
+}
+
+// Lost reports whether the display server (Wayland compositor or X server)
+// went away while the app was running, e.g. when the nested desktop shuts
+// down. A nil *Window (no window could be created) is not "lost".
+func (w *Window) Lost() bool {
+	if w == nil {
+		return false
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.lost
 }
 
 // Close destroys the window and ends its event loop.

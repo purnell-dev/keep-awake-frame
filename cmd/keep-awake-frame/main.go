@@ -240,8 +240,27 @@ func main() {
 			return
 		case <-ticker.C:
 			app.tick()
+			if app.sessionGone() {
+				log.Printf("desktop session ended; shutting down cleanly and releasing inhibitors")
+				app.shutdown()
+				return
+			}
 		}
 	}
+}
+
+// sessionGone reports whether the desktop session this instance lives in has
+// ended: the Wayland compositor connection was lost, or (when running
+// tray-only) the tray's session-bus connection is gone. The app then exits
+// cleanly instead of lingering with a dead window and tray.
+func (a *App) sessionGone() bool {
+	if a.win.Lost() {
+		return true
+	}
+	a.mu.Lock()
+	t := a.trayIcon
+	a.mu.Unlock()
+	return a.win == nil && t != nil && t.Disconnected()
 }
 
 func (a *App) shutdown() {

@@ -2,6 +2,7 @@ package tray
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"sync"
 
@@ -65,13 +66,14 @@ type Callbacks struct {
 }
 
 type Tray struct {
-	mu       sync.Mutex
-	conn     *dbus.Conn
-	busName  string
-	sniProps *prop.Properties
-	menuRev  uint32
-	snap     Snapshot
-	cb       Callbacks
+	mu           sync.Mutex
+	conn         *dbus.Conn
+	busName      string
+	sniProps     *prop.Properties
+	disconnected bool
+	menuRev      uint32
+	snap         Snapshot
+	cb           Callbacks
 }
 
 func Start(initial Snapshot, cb Callbacks) (*Tray, error) {
@@ -119,6 +121,9 @@ func Start(initial Snapshot, cb Callbacks) (*Tray, error) {
 }
 
 func (t *Tray) Close() {
+	if t == nil {
+		return
+	}
 	t.mu.Lock()
 	conn := t.conn
 	t.conn = nil
@@ -128,9 +133,19 @@ func (t *Tray) Close() {
 	}
 }
 
+// Update refreshes the tray icon, tooltip and menu to match snap.
+//
+// It never panics: if the session bus has gone away (for example when the
+// nested desktop shuts down) the update is skipped and the tray is marked
+// disconnected. godbus's prop.Properties.SetMust panics when emitting
+// PropertiesChanged fails on a closed connection, which is what crashed v3 at
+// tray.go:145 after the nested desktop's Wayland/D-Bus session ended.
 func (t *Tray) Update(snap Snapshot) {
+	if t == nil {
+		return
+	}
 	t.mu.Lock()
-	if t.conn == nil {
+	if t.conn == nil || t.disconnected {
 		t.mu.Unlock()
 		return
 	}
@@ -141,16 +156,75 @@ func (t *Tray) Update(snap Snapshot) {
 	props := t.sniProps
 	t.mu.Unlock()
 
-	if props != nil {
-		props.SetMust(sniInterface, "IconPixmap", icons.ForState(snap.State))
-		props.SetMust(sniInterface, "ToolTip", buildToolTip(snap))
-		props.SetMust(sniInterface, "Status", "Active")
+	if !conn.Connected() {
+		t.markDisconnected("session bus connection closed")
+		return
 	}
 
-	_ = conn.Emit(sniPath, sniInterface+".NewIcon")
-	_ = conn.Emit(sniPath, sniInterface+".NewToolTip")
-	_ = conn.Emit(sniPath, sniInterface+".NewStatus", "Active")
-	_ = conn.Emit(menuPath, menuIface+".LayoutUpdated", rev, menuRoot)
+	if props != nil {
+		for _, p := range []struct {
+			name string
+			val  any
+		}{
+			{"IconPixmap", icons.ForState(snap.State)},
+			{"ToolTip", buildToolTip(snap)},
+			{"Status", "Active"},
+		} {
+			if err := setProp(props, p.name, p.val); err != nil {
+				t.markDisconnected(fmt.Sprintf("update %s: %v", p.name, err))
+				return
+			}
+		}
+	}
+
+	for _, err := range []error{
+		conn.Emit(sniPath, sniInterface+".NewIcon"),
+		conn.Emit(sniPath, sniInterface+".NewToolTip"),
+		conn.Emit(sniPath, sniInterface+".NewStatus", "Active"),
+		conn.Emit(menuPath, menuIface+".LayoutUpdated", rev, menuRoot),
+	} {
+		if err != nil {
+			t.markDisconnected(fmt.Sprintf("emit tray signal: %v", err))
+			return
+		}
+	}
+}
+
+// setProp is prop.Properties.SetMust without the panic: any failure (including
+// the panic SetMust raises when the bus connection is closed) is returned as
+// an error.
+func setProp(props *prop.Properties, name string, v any) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("%v", r)
+		}
+	}()
+	props.SetMust(sniInterface, name, v)
+	return nil
+}
+
+func (t *Tray) markDisconnected(reason string) {
+	t.mu.Lock()
+	already := t.disconnected
+	t.disconnected = true
+	t.mu.Unlock()
+	if !already {
+		log.Printf("tray: %s; tray icon disabled", reason)
+	}
+}
+
+// Disconnected reports whether the tray lost its session-bus connection (or
+// was closed). A nil *Tray counts as disconnected.
+func (t *Tray) Disconnected() bool {
+	if t == nil {
+		return true
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.conn == nil || t.disconnected {
+		return true
+	}
+	return !t.conn.Connected()
 }
 
 func (t *Tray) exportSNI() error {
