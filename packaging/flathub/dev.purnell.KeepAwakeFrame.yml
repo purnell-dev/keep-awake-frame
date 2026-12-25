@@ -32,5 +32,4 @@ modules:
       - type: git
         url: https://github.com/purnell-dev/keep-awake-frame.git
         tag: v3.0.0
-        # Replace with the exact 40-char commit SHA of the v3.0.0 tag before opening the Flathub PR
-        commit: REPLACE_WITH_V3_0_0_COMMIT_SHA
+        commit: a8293a16dad3fffceb96b7959f970817776fe905
