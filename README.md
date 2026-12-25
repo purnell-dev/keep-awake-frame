@@ -33,10 +33,10 @@ All methods below are usable from a Flatpak without a Flathub linter exception. 
 
 | Name | Mechanism | Flatpak permission |
 |---|---|---|
-| `portal` (default, same as v2) | `org.freedesktop.portal.Inhibit`, flags=4 (Suspend) | none (portals are allowed by default) |
+| `portal` | `org.freedesktop.portal.Inhibit`, flags=4 (Suspend) | none (portals are allowed by default) |
 | `portal-idle` | Inhibit portal, flags=8 (Idle) | none |
 | `portal-both` | Inhibit portal, flags=12 (Suspend+Idle) | none |
-| `screensaver` | `org.freedesktop.ScreenSaver.Inhibit` | `--talk-name=org.freedesktop.ScreenSaver` |
+| `screensaver` (default with `portal`: `screensaver,portal`) | `org.freedesktop.ScreenSaver.Inhibit` | `--talk-name=org.freedesktop.ScreenSaver` |
 | `pm-inhibit` | `org.freedesktop.PowerManagement.Inhibit` | `--talk-name=org.freedesktop.PowerManagement.Inhibit` |
 | `wayland-idle` | Wayland `zwp_idle_inhibit_manager_v1` on the main window (only honoured while the window is visible) | none (`--socket=wayland`) |
 | `none` | hold nothing (baseline) | none |
@@ -89,3 +89,15 @@ SteamOS ships `fusermount3` rather than FUSE2 `fusermount`, so launch through th
 #!/bin/sh
 exec "$HOME/Desktop/KeepAwakeFrame-aarch64.AppImage" --appimage-extract-and-run --minimized "$@"
 ```
+
+## Flathub packaging (`dev.purnell.KeepAwakeFrame`)
+
+Zero-exception Flatpak/Flathub packaging lives in `packaging/`:
+
+- `packaging/flathub/dev.purnell.KeepAwakeFrame.yml` — offline Go build (`GOPROXY=off`, `-mod=vendor`) on `org.freedesktop.Platform//26.08` with `org.freedesktop.Sdk.Extension.golang`
+- `packaging/dev.purnell.KeepAwakeFrame.desktop`
+- `packaging/dev.purnell.KeepAwakeFrame.metainfo.xml`
+- `packaging/icons/dev.purnell.KeepAwakeFrame.{svg,png}`
+- `docs/screenshot-main.png`
+
+Verified live on the Valve Steam Frame (`aarch64`): holding `org.freedesktop.ScreenSaver` on `/run/user/1000/bus` kept the headset online for 2+ hours with panels blanked (backlight 0) and zero `CSleepController` suspend events.

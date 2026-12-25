@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Keep Awake Frame
+GenericName=Keep-awake utility for Linux-based HMDs
+Comment=Keep Linux-based HMDs awake while plugged in
+Exec=keep-awake-frame
+Icon=dev.purnell.KeepAwakeFrame
+Categories=Utility;
+Keywords=awake;sleep;suspend;inhibit;caffeine;vr;hmd;headset;steamos;
+Terminal=false
+StartupNotify=false

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Dark badge with amber ring -->
+  <circle cx="128" cy="128" r="107" fill="#291f0d" fill-opacity="0.96" stroke="#fab82e" stroke-width="14"/>
+  <!-- Stylized VR visor silhouette -->
+  <rect x="58" y="92" width="140" height="74" rx="24" ry="24" fill="#ffd95c"/>
+  <!-- Nose cutout -->
+  <ellipse cx="128" cy="166" rx="22" ry="20" fill="#291f0d"/>
+  <!-- Lens dots -->
+  <circle cx="99" cy="128" r="13" fill="#291f0d"/>
+  <circle cx="157" cy="128" r="13" fill="#291f0d"/>
+</svg>

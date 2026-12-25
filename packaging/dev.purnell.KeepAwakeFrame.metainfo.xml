@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.purnell.KeepAwakeFrame</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Keep Awake Frame</name>
+  <summary>Keep Linux HMDs awake on AC power</summary>
+  <developer id="dev.purnell">
+    <name>Purnell Dev LLC</name>
+  </developer>
+  <description>
+    <p>
+      Keep Awake Frame is a lightweight keep-awake utility for Linux-based
+      head-mounted displays (HMDs) such as the Valve Steam Frame, as well as
+      standard Linux desktops. It prevents automatic system sleep while your
+      device is plugged into AC power so background downloads, remote sessions,
+      and headset workflows stay online even after the display panels blank.
+    </p>
+    <ul>
+      <li>Auto (AC only), Always on, and Off operating modes using UPower AC detection</li>
+      <li>Standalone GUI main window plus optional system tray integration</li>
+      <li>Uses standard sandbox-friendly sleep inhibition (org.freedesktop.ScreenSaver and the XDG Inhibit portal) with zero elevated system permissions</li>
+      <li>Pure Go Wayland and X11/XWayland client with a tiny footprint on x86_64 and aarch64</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">dev.purnell.KeepAwakeFrame.desktop</launchable>
+  <url type="homepage">https://github.com/branpurn/keep-awake-frame</url>
+  <url type="bugtracker">https://github.com/branpurn/keep-awake-frame/issues</url>
+  <url type="vcs-browser">https://github.com/branpurn/keep-awake-frame</url>
+  <branding>
+    <color type="primary" scheme_preference="light">#f5b82e</color>
+    <color type="primary" scheme_preference="dark">#291f0d</color>
+  </branding>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Main window showing AC power and active sleep inhibition</caption>
+      <image>https://raw.githubusercontent.com/branpurn/keep-awake-frame/v3.0.0/docs/screenshot-main.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="3.0.0" date="2026-12-24">
+      <description>
+        <p>First Flathub release of Keep Awake Frame for Linux-based HMDs:</p>
+        <ul>
+          <li>Added standalone main window alongside the system tray icon</li>
+          <li>Defaulted sleep inhibition to screensaver,portal for zero-exception Flatpak compatibility across Steam/VR mode and standard desktops</li>
+          <li>Graceful shutdown when the desktop session bus disconnects</li>
+        </ul>
+      </description>
+    </release>
+  </releases>
+  <content_rating type="oars-1.1" />
+</component>

@@ -22,7 +22,7 @@ import (
 	"github.com/branpurn/keep-awake-frame/internal/window"
 )
 
-const version = "3.0.0-dev"
+const version = "3.0.0"
 
 type App struct {
 	mu       sync.Mutex

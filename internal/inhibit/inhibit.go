@@ -34,8 +34,11 @@ const (
 	BackendNone        = "none"         // hold nothing (baseline for A/B tests)
 )
 
-// DefaultBackends keeps v2 behaviour: the Inhibit portal with the Suspend flag.
-const DefaultBackends = BackendPortal
+// DefaultBackends tries org.freedesktop.ScreenSaver (owned by Steam on the
+// outer session bus on SteamOS/Steam Frame) together with the XDG Inhibit
+// portal (served by KDE PowerDevil / GNOME on standard desktops). Group counts
+// as held whenever at least one backend succeeds.
+const DefaultBackends = BackendScreenSaver + "," + BackendPortal
 
 // Known lists the backend names for help text.
 var Known = []string{BackendPortal, BackendPortalIdle, BackendPortalBoth, BackendScreenSaver, BackendPMInhibit, BackendWaylandIdle, BackendNone}

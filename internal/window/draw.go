@@ -18,7 +18,7 @@ import (
 // Window size in logical pixels.
 const (
 	Width  = 460
-	Height = 470
+	Height = 492
 )
 
 // Model is everything the window shows.
@@ -82,11 +82,11 @@ const (
 
 // Layout of interactive elements.
 var (
-	segRect    = rect{20, 262, 420, 40}
-	autoRect   = rect{20, 316, 420, 30}
-	hiddenRect = rect{20, 350, 420, 30}
-	hideRect   = rect{20, 408, 200, 42}
-	quitRect   = rect{240, 408, 200, 42}
+	segRect    = rect{20, 284, 420, 40}
+	autoRect   = rect{20, 338, 420, 30}
+	hiddenRect = rect{20, 372, 420, 30}
+	hideRect   = rect{20, 430, 200, 42}
+	quitRect   = rect{240, 430, 200, 42}
 )
 
 func buttons(m Model) []button {
@@ -303,7 +303,7 @@ func (r *renderer) Render(m Model, hover Action) *image.RGBA {
 	}
 
 	// Section label for the mode selector.
-	drawText(img, r.face(true, 12), 22, 252, "MODE", colMuted)
+	drawText(img, r.face(true, 12), 22, 274, "MODE", colMuted)
 
 	// Controls.
 	bs := buttons(m)
@@ -377,4 +377,13 @@ func drawCheck(img *image.RGBA, box rect) {
 			circle(img, x0+(x1-x0)*t, y0+(y1-y0)*t, 1.2, colWhite)
 		}
 	}
+}
+
+// RenderImage renders the main window for the given model into an RGBA image.
+func RenderImage(m Model) (*image.RGBA, error) {
+	r, err := newRenderer()
+	if err != nil {
+		return nil, err
+	}
+	return r.Render(m, ActionNone), nil
 }
