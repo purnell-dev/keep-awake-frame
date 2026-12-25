@@ -14,12 +14,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/branpurn/keep-awake-frame/internal/config"
-	"github.com/branpurn/keep-awake-frame/internal/icons"
-	"github.com/branpurn/keep-awake-frame/internal/inhibit"
-	"github.com/branpurn/keep-awake-frame/internal/power"
-	"github.com/branpurn/keep-awake-frame/internal/tray"
-	"github.com/branpurn/keep-awake-frame/internal/window"
+	"github.com/purnell-dev/keep-awake-frame/internal/config"
+	"github.com/purnell-dev/keep-awake-frame/internal/icons"
+	"github.com/purnell-dev/keep-awake-frame/internal/inhibit"
+	"github.com/purnell-dev/keep-awake-frame/internal/power"
+	"github.com/purnell-dev/keep-awake-frame/internal/tray"
+	"github.com/purnell-dev/keep-awake-frame/internal/window"
 )
 
 const version = "3.0.0"

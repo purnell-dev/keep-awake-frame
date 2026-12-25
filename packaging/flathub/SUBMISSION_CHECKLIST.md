@@ -3,8 +3,8 @@
 ## Pre-Push Checklist (Run After Primary Bot Confirms Accounts Are Ready)
 
 1. **Make upstream repo public** (currently `PRIVATE`):
-   - `gh repo edit branpurn/keep-awake-frame --visibility public --accept-visibility-change-consequences`
-   - Flathub's buildbot requires public HTTPS access to clone the repo and fetch the screenshot at `https://raw.githubusercontent.com/branpurn/keep-awake-frame/v3.0.0/docs/screenshot-main.png`.
+   - `gh repo edit purnell-dev/keep-awake-frame --visibility public --accept-visibility-change-consequences`
+   - Flathub's buildbot requires public HTTPS access to clone the repo and fetch the screenshot at `https://raw.githubusercontent.com/purnell-dev/keep-awake-frame/v3.0.0/docs/screenshot-main.png`.
 2. **Merge `v3-window-zero-exception` into `main` and push**:
    - `git checkout main && git merge --ff-only v3-window-zero-exception && git push origin main`
 3. **Tag `v3.0.0` and push the tag**:
@@ -32,7 +32,7 @@
 Keep Awake Frame is a lightweight keep-awake utility for Linux-based head-mounted displays (HMDs) such as the Valve Steam Frame, as well as standard Linux desktops. It prevents automatic system sleep while plugged into AC power (with Auto, Always on, and Off modes) using standard sandbox-friendly sleep inhibition and zero Flathub policy exceptions.
 
 - **App ID:** `dev.purnell.KeepAwakeFrame`
-- **Homepage / Source:** https://github.com/branpurn/keep-awake-frame
+- **Homepage / Source:** https://github.com/purnell-dev/keep-awake-frame
 - **License:** MIT
 - **Architectures:** `x86_64` and `aarch64` (pure Go, `CGO_ENABLED=0`, vendored dependencies for offline builds)
 

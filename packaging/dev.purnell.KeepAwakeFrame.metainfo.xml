@@ -24,9 +24,9 @@
     </ul>
   </description>
   <launchable type="desktop-id">dev.purnell.KeepAwakeFrame.desktop</launchable>
-  <url type="homepage">https://github.com/branpurn/keep-awake-frame</url>
-  <url type="bugtracker">https://github.com/branpurn/keep-awake-frame/issues</url>
-  <url type="vcs-browser">https://github.com/branpurn/keep-awake-frame</url>
+  <url type="homepage">https://github.com/purnell-dev/keep-awake-frame</url>
+  <url type="bugtracker">https://github.com/purnell-dev/keep-awake-frame/issues</url>
+  <url type="vcs-browser">https://github.com/purnell-dev/keep-awake-frame</url>
   <branding>
     <color type="primary" scheme_preference="light">#f5b82e</color>
     <color type="primary" scheme_preference="dark">#291f0d</color>
@@ -34,7 +34,7 @@
   <screenshots>
     <screenshot type="default">
       <caption>Main window showing AC power and active sleep inhibition</caption>
-      <image>https://raw.githubusercontent.com/branpurn/keep-awake-frame/v3.0.0/docs/screenshot-main.png</image>
+      <image>https://raw.githubusercontent.com/purnell-dev/keep-awake-frame/v3.0.0/docs/screenshot-main.png</image>
     </screenshot>
   </screenshots>
   <releases>

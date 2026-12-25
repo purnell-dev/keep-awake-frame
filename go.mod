@@ -1,4 +1,4 @@
-module github.com/branpurn/keep-awake-frame
+module github.com/purnell-dev/keep-awake-frame
 
 go 1.27.3
 

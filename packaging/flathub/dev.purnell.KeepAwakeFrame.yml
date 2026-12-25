@@ -30,7 +30,7 @@ modules:
       - install -Dm644 packaging/icons/dev.purnell.KeepAwakeFrame.png /app/share/icons/hicolor/256x256/apps/dev.purnell.KeepAwakeFrame.png
     sources:
       - type: git
-        url: https://github.com/branpurn/keep-awake-frame.git
+        url: https://github.com/purnell-dev/keep-awake-frame.git
         tag: v3.0.0
         # Replace with the exact 40-char commit SHA of the v3.0.0 tag before opening the Flathub PR
         commit: REPLACE_WITH_V3_0_0_COMMIT_SHA

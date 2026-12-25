@@ -10,7 +10,7 @@ import (
 	"github.com/godbus/dbus/v5/introspect"
 	"github.com/godbus/dbus/v5/prop"
 
-	"github.com/branpurn/keep-awake-frame/internal/icons"
+	"github.com/purnell-dev/keep-awake-frame/internal/icons"
 )
 
 const (
